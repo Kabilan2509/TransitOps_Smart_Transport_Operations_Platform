@@ -444,7 +444,7 @@ function TripsContent() {
             <div className="modal-body">
               <p className="confirm-text">Dispatch trip <span className="confirm-highlight">{dispatchTrip.trip_number}</span>?</p>
               <div className="detail-grid" style={{ marginTop: 16 }}>
-                <div className="detail-item"><span className="detail-label">Route</span><span className="detail-value">{dispatchTrip.source} -> {dispatchTrip.destination}</span></div>
+                <div className="detail-item"><span className="detail-label">Route</span><span className="detail-value">{dispatchTrip.source} {'->'} {dispatchTrip.destination}</span></div>
                 <div className="detail-item"><span className="detail-label">Cargo</span><span className="detail-value">{dispatchTrip.cargo_weight} kg</span></div>
               </div>
               {dispatchIssues.length > 0 && (
@@ -507,7 +507,7 @@ function TripsContent() {
               <button className="modal-close" onClick={() => setCancelTrip(null)}><X size={20} /></button>
             </div>
             <div className="modal-body">
-              <p className="confirm-text">Cancel trip <span className="confirm-highlight">{cancelTrip.trip_number}</span> ({cancelTrip.source} -> {cancelTrip.destination})?</p>
+              <p className="confirm-text">Cancel trip <span className="confirm-highlight">{cancelTrip.trip_number}</span> ({cancelTrip.source} {'->'} {cancelTrip.destination})?</p>
               {cancelTrip.status === 'Dispatched' && <p style={{ marginTop: 12, fontSize: 13, color: 'var(--accent-warning)' }}>Vehicle and driver will be restored to "Available"</p>}
             </div>
             <div className="modal-footer">

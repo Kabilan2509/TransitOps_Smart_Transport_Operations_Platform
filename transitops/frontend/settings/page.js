@@ -44,6 +44,8 @@ function SettingsContent() {
       document.documentElement.dataset.tables = value ? 'compact' : 'comfortable';
     }
 
+    window.dispatchEvent(new CustomEvent('transitops-settings-changed', { detail: next }));
+
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1500);
   };

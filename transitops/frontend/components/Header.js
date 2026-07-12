@@ -1,20 +1,37 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth, useApi } from '@/frontend/contexts/AuthContext';
-import { Menu, Bell, CalendarDays, ShieldCheck, Moon, Sun } from 'lucide-react';
+import { Search, Menu, Bell, CalendarDays, ShieldCheck, Moon, Sun } from 'lucide-react';
 
 export default function Header({ onMenuToggle, pageTitle, theme, onThemeToggle }) {
+  const router = useRouter();
   const { user } = useAuth();
   const { apiFetch } = useApi();
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const today = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
   }).format(new Date());
+
+  useEffect(() => {
+    const syncSettings = (event) => {
+      const settings = event?.detail || JSON.parse(window.localStorage.getItem('transitops-settings') || '{}');
+      setAutoRefresh(settings.notifications_refresh !== false);
+    };
+
+    syncSettings();
+    window.addEventListener('transitops-settings-changed', syncSettings);
+    return () => window.removeEventListener('transitops-settings-changed', syncSettings);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -31,18 +48,63 @@ export default function Header({ onMenuToggle, pageTitle, theme, onThemeToggle }
     };
 
     loadNotifications();
+    if (!autoRefresh) {
+      return () => {
+        active = false;
+      };
+    }
+
     const timer = setInterval(loadNotifications, 30000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [apiFetch]);
+  }, [apiFetch, autoRefresh]);
+
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      return;
+    }
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch(`/api/search?q=${encodeURIComponent(searchQuery.trim())}`);
+        const data = await res.json();
+        if (!active) return;
+        setSearchResults(data.results || []);
+        setSearchOpen(true);
+      } catch (error) {
+        console.error(error);
+      }
+    }, 180);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [apiFetch, searchQuery]);
 
   const formatTimestamp = (value) => {
     if (!value) return '';
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
     return date.toLocaleString();
+  };
+
+  const groupedResults = useMemo(() => {
+    return searchResults.reduce((acc, item) => {
+      if (!acc[item.type]) acc[item.type] = [];
+      acc[item.type].push(item);
+      return acc;
+    }, {});
+  }, [searchResults]);
+
+  const openResult = (href) => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    router.push(href);
   };
 
   return (
@@ -57,6 +119,33 @@ export default function Header({ onMenuToggle, pageTitle, theme, onThemeToggle }
         </div>
       </div>
       <div className="header-right">
+        <div className="header-search">
+          <Search size={16} className="header-search-icon" />
+          <input
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onFocus={() => setSearchOpen(true)}
+            placeholder="Search vehicles, drivers, trips..."
+          />
+          {searchOpen && searchQuery.trim() && (
+            <div className="header-search-panel">
+              {Object.entries(groupedResults).map(([group, items]) => (
+                <div key={group} className="header-search-group">
+                  <div className="header-search-group-title">{group}</div>
+                  {items.map((item) => (
+                    <button key={item.id} className="header-search-item" onClick={() => openResult(item.href)}>
+                      <strong>{item.title}</strong>
+                      <span>{item.subtitle}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+              {searchResults.length === 0 && (
+                <div className="header-search-empty">No matching records found.</div>
+              )}
+            </div>
+          )}
+        </div>
         <div className="header-pill">
           <CalendarDays size={14} />
           {today}

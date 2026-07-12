@@ -28,6 +28,21 @@ function AppContent({ children }) {
     const savedTheme = window.localStorage.getItem('transitops-theme') || 'light';
     setTheme(savedTheme);
     document.documentElement.dataset.theme = savedTheme;
+    const savedSettings = JSON.parse(window.localStorage.getItem('transitops-settings') || '{}');
+    document.documentElement.dataset.tables = savedSettings.compact_tables ? 'compact' : 'comfortable';
+  }, []);
+
+  useEffect(() => {
+    const syncSettings = (event) => {
+      const nextTheme = event?.detail?.theme || window.localStorage.getItem('transitops-theme') || 'light';
+      const savedSettings = event?.detail || JSON.parse(window.localStorage.getItem('transitops-settings') || '{}');
+      setTheme(nextTheme);
+      document.documentElement.dataset.theme = nextTheme;
+      document.documentElement.dataset.tables = savedSettings.compact_tables ? 'compact' : 'comfortable';
+    };
+
+    window.addEventListener('transitops-settings-changed', syncSettings);
+    return () => window.removeEventListener('transitops-settings-changed', syncSettings);
   }, []);
 
   useEffect(() => {

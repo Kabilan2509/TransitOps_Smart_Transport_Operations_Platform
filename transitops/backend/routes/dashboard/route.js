@@ -12,7 +12,7 @@ export async function GET(request) {
 
     const db = await getDb();
     const filters = getDashboardFilters(new URL(request.url).searchParams);
-    return NextResponse.json(getDashboardData(db, filters));
+    return NextResponse.json(getDashboardData(db, filters, user));
   } catch (error) {
     console.error('Dashboard error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });

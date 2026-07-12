@@ -25,15 +25,37 @@ export async function GET(request) {
         id: `license-${driver.id}`,
         type: driver.days_until_expiry < 0 ? 'danger' : 'warning',
         title: driver.days_until_expiry < 0 ? 'Driver license expired' : 'Driver license expiring soon',
-        message: `${driver.name} license ${driver.days_until_expiry < 0 ? `expired on ${driver.license_expiry}` : `expires on ${driver.license_expiry}`}.`,
+        message: `${driver.name} ${driver.days_until_expiry < 0 ? `expired on ${driver.license_expiry}` : `expires on ${driver.license_expiry}`}.`,
         meta: 'Compliance',
         createdAt: driver.license_expiry,
       });
     });
 
+    const expiringDocuments = queryAll(
+      db,
+      `SELECT vd.id, vd.document_type, vd.expiry_date, v.registration_number
+       FROM vehicle_documents vd
+       JOIN vehicles v ON v.id = vd.vehicle_id
+       WHERE vd.expiry_date IS NOT NULL
+         AND julianday(vd.expiry_date) - julianday('now') <= 45
+       ORDER BY vd.expiry_date ASC
+       LIMIT 5`
+    );
+
+    expiringDocuments.forEach((doc) => {
+      notifications.push({
+        id: `document-${doc.id}`,
+        type: 'warning',
+        title: 'Vehicle document nearing expiry',
+        message: `${doc.registration_number} ${doc.document_type} expires on ${doc.expiry_date}.`,
+        meta: 'Documents',
+        createdAt: doc.expiry_date,
+      });
+    });
+
     const maintenanceAlerts = queryAll(
       db,
-      `SELECT m.id, m.type, m.status, v.registration_number
+      `SELECT m.id, m.type, m.status, m.created_at, v.registration_number
        FROM maintenance_logs m
        JOIN vehicles v ON v.id = m.vehicle_id
        WHERE m.status IN ('Open', 'In Progress')
@@ -48,7 +70,7 @@ export async function GET(request) {
         title: 'Vehicle blocked by maintenance',
         message: `${entry.registration_number} is in ${entry.status} for ${entry.type}.`,
         meta: 'Maintenance',
-        createdAt: new Date().toISOString(),
+        createdAt: entry.created_at,
       });
     });
 
@@ -69,6 +91,30 @@ export async function GET(request) {
         message: `${trip.trip_number} from ${trip.source} to ${trip.destination} is still in draft.`,
         meta: 'Dispatch',
         createdAt: trip.created_at,
+      });
+    });
+
+    const profitableTrips = queryAll(
+      db,
+      `SELECT t.id, t.trip_number, t.revenue,
+              COALESCE((SELECT SUM(f.cost) FROM fuel_logs f WHERE f.trip_id = t.id), 0) as fuel_cost,
+              COALESCE((SELECT SUM(e.amount) FROM expenses e WHERE e.trip_id = t.id), 0) as expense_cost,
+              t.completed_at
+       FROM trips t
+       WHERE t.status = 'Completed'
+       ORDER BY t.completed_at DESC
+       LIMIT 4`
+    );
+
+    profitableTrips.forEach((trip) => {
+      const margin = Number(trip.revenue || 0) - Number(trip.fuel_cost || 0) - Number(trip.expense_cost || 0);
+      notifications.push({
+        id: `profit-${trip.id}`,
+        type: margin >= 0 ? 'success' : 'danger',
+        title: margin >= 0 ? 'Trip profitability recorded' : 'Trip margin negative',
+        message: `${trip.trip_number} closed with ${margin >= 0 ? 'margin' : 'loss'} of Rs ${margin.toLocaleString('en-IN')}.`,
+        meta: 'Finance',
+        createdAt: trip.completed_at,
       });
     });
 
@@ -95,7 +141,7 @@ export async function GET(request) {
     notifications.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     return NextResponse.json({
-      notifications: notifications.slice(0, 12),
+      notifications: notifications.slice(0, 15),
       unreadCount: notifications.length,
     });
   } catch (error) {

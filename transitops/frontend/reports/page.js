@@ -1,17 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import AppShell from '@/frontend/components/AppShell';
 import { useApi } from '@/frontend/contexts/AuthContext';
-import { BarChart3, Download, TrendingUp, Truck } from 'lucide-react';
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend } from 'chart.js';
+import { BarChart3, Download, IndianRupee, TrendingUp, Truck } from 'lucide-react';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
-if (typeof window !== 'undefined') {
-  ChartJS.defaults.color = '#94a3b8';
-  ChartJS.defaults.borderColor = 'rgba(148,163,184,0.1)';
-}
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
 export default function ReportsPage() {
   return <AppShell><ReportsContent /></AppShell>;
@@ -28,58 +24,22 @@ function ReportsContent() {
         const res = await apiFetch('/api/reports');
         const json = await res.json();
         setData(json);
-      } catch (e) { console.error(e); }
+      } catch (error) {
+        console.error(error);
+      }
       setLoading(false);
     })();
-  }, []);
+  }, [apiFetch]);
 
   const downloadCSV = (rows, headers, filename) => {
-    const csv = [headers.join(','), ...rows.map(r => headers.map(h => `"${r[h] ?? ''}"`).join(','))].join('\n');
+    const csv = [headers.join(','), ...rows.map((row) => headers.map((header) => `"${row[header] ?? ''}"`).join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
     URL.revokeObjectURL(url);
-  };
-
-  const exportPDF = async () => {
-    const jsPDF = (await import('jspdf')).default;
-    await import('jspdf-autotable');
-    const doc = new jsPDF();
-    doc.setFontSize(20);
-    doc.setTextColor(99, 102, 241);
-    doc.text('TransitOps Report', 14, 22);
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 30);
-
-    // Fuel Efficiency table
-    if (data?.fuelEfficiency?.length) {
-      doc.setFontSize(14);
-      doc.setTextColor(0);
-      doc.text('Fuel Efficiency', 14, 42);
-      doc.autoTable({
-        startY: 46,
-        head: [['Vehicle', 'Total Distance (km)', 'Total Fuel (L)', 'Efficiency (km/L)']],
-        body: data.fuelEfficiency.map(v => [v.vehicle || v.name_model, v.totalDistance?.toFixed(0), v.totalFuel?.toFixed(1), v.efficiency?.toFixed(2)]),
-        theme: 'grid',
-        headStyles: { fillColor: [99, 102, 241] },
-      });
-    }
-
-    // Vehicle ROI table
-    if (data?.vehicleROI?.length) {
-      doc.setFontSize(14);
-      doc.text('Vehicle ROI', 14, doc.lastAutoTable?.finalY + 14 || 100);
-      doc.autoTable({
-        startY: (doc.lastAutoTable?.finalY || 96) + 18,
-        head: [['Vehicle', 'Revenue (₹)', 'Fuel Cost (₹)', 'Maint Cost (₹)', 'Acq Cost (₹)', 'ROI (%)']],
-        body: data.vehicleROI.map(v => [v.vehicle || v.name_model, v.revenue?.toFixed(0), v.fuelCost?.toFixed(0), v.maintCost?.toFixed(0), v.acquisitionCost?.toFixed(0), v.roi?.toFixed(2)]),
-        theme: 'grid',
-        headStyles: { fillColor: [99, 102, 241] },
-      });
-    }
-
-    doc.save('transitops-report.pdf');
   };
 
   if (loading) return <div className="loading-spinner"><div className="spinner"></div></div>;
@@ -87,157 +47,196 @@ function ReportsContent() {
 
   const fuelEff = data.fuelEfficiency || [];
   const opCosts = data.operationalCosts || [];
-  const vROI = data.vehicleROI || [];
+  const roi = data.vehicleROI || [];
   const monthlyTrips = data.monthlyTrips || [];
+  const profitability = data.tripProfitability || [];
+  const regions = data.regionAnalytics || [];
 
-  // Fuel Efficiency Chart
-  const fuelChartData = {
-    labels: fuelEff.map(v => v.vehicle || v.name_model || '').map(n => n.length > 15 ? n.slice(0, 15) + '…' : n),
-    datasets: [{
-      label: 'Fuel Efficiency (km/L)',
-      data: fuelEff.map(v => v.efficiency || 0),
-      backgroundColor: 'rgba(99,102,241,0.7)',
-      borderRadius: 6,
-    }],
+  const simpleBarOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { grid: { color: 'rgba(148,163,184,0.08)' } },
+      x: { grid: { display: false } },
+    },
   };
 
-  // Operational Costs Chart (stacked)
-  const opChartData = {
-    labels: opCosts.map(v => v.vehicle || v.name_model || '').map(n => n.length > 15 ? n.slice(0, 15) + '…' : n),
+  const stackedOptions = {
+    ...simpleBarOptions,
+    plugins: { legend: { position: 'top' } },
+    scales: {
+      x: { stacked: true, grid: { display: false } },
+      y: { stacked: true, grid: { color: 'rgba(148,163,184,0.08)' } },
+    },
+  };
+
+  const fuelChartData = {
+    labels: fuelEff.map((row) => row.vehicle),
+    datasets: [{ label: 'Fuel Efficiency', data: fuelEff.map((row) => row.efficiency || 0), backgroundColor: 'rgba(94, 92, 230, 0.72)', borderRadius: 8 }],
+  };
+
+  const costChartData = {
+    labels: opCosts.map((row) => row.vehicle),
     datasets: [
-      { label: 'Fuel Cost', data: opCosts.map(v => v.fuelCost || 0), backgroundColor: 'rgba(59,130,246,0.7)', borderRadius: 4 },
-      { label: 'Maintenance Cost', data: opCosts.map(v => v.maintCost || 0), backgroundColor: 'rgba(245,158,11,0.7)', borderRadius: 4 },
+      { label: 'Fuel Cost', data: opCosts.map((row) => row.fuelCost || 0), backgroundColor: 'rgba(76, 159, 254, 0.74)', borderRadius: 6 },
+      { label: 'Maintenance Cost', data: opCosts.map((row) => row.maintCost || 0), backgroundColor: 'rgba(245, 159, 0, 0.72)', borderRadius: 6 },
     ],
   };
 
-  // Monthly Trips Chart
-  const monthlyChartData = {
-    labels: monthlyTrips.map(m => m.month),
-    datasets: [{
-      label: 'Trips',
-      data: monthlyTrips.map(m => m.count || m.trips || 0),
-      backgroundColor: 'rgba(16,185,129,0.7)',
-      borderRadius: 6,
-    }],
-  };
-
-  // ROI Chart
   const roiChartData = {
-    labels: vROI.map(v => v.vehicle || v.name_model || '').map(n => n.length > 15 ? n.slice(0, 15) + '…' : n),
-    datasets: [{
-      label: 'ROI (%)',
-      data: vROI.map(v => v.roi || 0),
-      backgroundColor: vROI.map(v => (v.roi || 0) >= 0 ? 'rgba(16,185,129,0.7)' : 'rgba(239,68,68,0.7)'),
-      borderRadius: 6,
-    }],
+    labels: roi.map((row) => row.vehicle),
+    datasets: [{ label: 'ROI', data: roi.map((row) => row.roi || 0), backgroundColor: roi.map((row) => row.roi >= 0 ? 'rgba(34,160,107,0.74)' : 'rgba(239,107,87,0.74)'), borderRadius: 8 }],
   };
 
-  const barOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: 'rgba(148,163,184,0.08)' } }, x: { grid: { display: false } } } };
-  const stackedOptions = { ...barOptions, plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 16, font: { size: 12 } } } }, scales: { ...barOptions.scales, x: { ...barOptions.scales.x, stacked: true }, y: { ...barOptions.scales.y, stacked: true } } };
+  const regionChartData = {
+    labels: regions.map((row) => row.region || 'Unassigned'),
+    datasets: [{ label: 'Revenue', data: regions.map((row) => row.revenue || 0), backgroundColor: 'rgba(20, 184, 166, 0.74)', borderRadius: 8 }],
+  };
 
   return (
     <div className="animate-fade-in">
       <div className="page-header">
         <div>
           <h1 className="page-title">Reports & Analytics</h1>
-          <p className="page-subtitle">Operational insights and fleet performance</p>
+          <p className="page-subtitle">Use these views for judges, operations reviews, and financial storytelling.</p>
         </div>
         <div className="page-actions">
-          <button className="btn btn-secondary" onClick={() => {
-            const allData = [...fuelEff.map(v => ({ Vehicle: v.vehicle, TotalDistance: v.totalDistance, TotalFuel: v.totalFuel, Efficiency: v.efficiency?.toFixed(2) }))];
-            downloadCSV(allData, ['Vehicle', 'TotalDistance', 'TotalFuel', 'Efficiency'], 'fuel-efficiency.csv');
-          }}><Download size={16} /> CSV</button>
-          <button className="btn btn-primary" onClick={exportPDF}><Download size={16} /> PDF</button>
+          <button
+            className="btn btn-secondary"
+            onClick={() => downloadCSV(
+              profitability.map((trip) => ({ Trip: trip.trip_number, Revenue: trip.revenue, Cost: trip.totalCost, Profit: trip.profit })),
+              ['Trip', 'Revenue', 'Cost', 'Profit'],
+              'trip-profitability.csv'
+            )}
+          >
+            <Download size={16} /> CSV
+          </button>
         </div>
       </div>
 
-      {/* KPI Summary */}
       <div className="kpi-grid" style={{ marginBottom: 24 }}>
-        <div className="kpi-card">
-          <div className="kpi-icon green"><TrendingUp size={22} /></div>
-          <div className="kpi-content">
-            <div className="kpi-value">{(data.fleetUtilization || 0).toFixed(1)}%</div>
-            <div className="kpi-label">Fleet Utilization</div>
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-icon indigo"><Truck size={22} /></div>
-          <div className="kpi-content">
-            <div className="kpi-value">{fuelEff.length}</div>
-            <div className="kpi-label">Vehicles with Data</div>
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-icon purple"><BarChart3 size={22} /></div>
-          <div className="kpi-content">
-            <div className="kpi-value">{monthlyTrips.reduce((s, m) => s + (m.count || m.trips || 0), 0)}</div>
-            <div className="kpi-label">Total Trips</div>
-          </div>
-        </div>
+        <SummaryCard icon={TrendingUp} title="Fleet Utilization" value={`${(data.fleetUtilization || 0).toFixed(1)}%`} color="green" />
+        <SummaryCard icon={Truck} title="Vehicles with Efficiency Data" value={fuelEff.length} color="indigo" />
+        <SummaryCard icon={BarChart3} title="Completed Trips Logged" value={profitability.length} color="purple" />
+        <SummaryCard icon={IndianRupee} title="Positive Margin Trips" value={profitability.filter((trip) => trip.profit >= 0).length} color="amber" />
       </div>
 
-      {/* Charts */}
       <div className="charts-grid">
-        <div className="chart-container">
-          <h3 className="chart-title">Fuel Efficiency (km/L)</h3>
-          <div className="chart-wrapper">{fuelEff.length ? <Bar data={fuelChartData} options={barOptions} /> : <p style={{ textAlign: 'center', color: 'var(--text-muted)', paddingTop: 80 }}>No data</p>}</div>
+        <ReportChart title="Fuel Efficiency (km/L)" data={fuelChartData} options={simpleBarOptions} hasData={fuelEff.length > 0} />
+        <ReportChart title="Operational Costs" data={costChartData} options={stackedOptions} hasData={opCosts.length > 0} />
+        <ReportChart title="Vehicle ROI (%)" data={roiChartData} options={simpleBarOptions} hasData={roi.length > 0} />
+        <ReportChart title="Revenue by Region" data={regionChartData} options={simpleBarOptions} hasData={regions.length > 0} />
+      </div>
+
+      <div className="dashboard-section-grid" style={{ marginTop: 24 }}>
+        <div className="info-panel">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">Trip Profitability</h3>
+              <p className="filter-panel-text">Every completed trip with realized revenue, cost, and profit.</p>
+            </div>
+          </div>
+          <div className="table-responsive">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Trip</th>
+                  <th>Vehicle</th>
+                  <th>Revenue</th>
+                  <th>Total Cost</th>
+                  <th>Profit</th>
+                  <th>Margin %</th>
+                </tr>
+              </thead>
+              <tbody>
+                {profitability.map((trip) => (
+                  <tr key={trip.id}>
+                    <td style={{ fontWeight: 600 }}>{trip.trip_number}</td>
+                    <td>{trip.registration_number}</td>
+                    <td>Rs {Number(trip.revenue || 0).toLocaleString('en-IN')}</td>
+                    <td>Rs {Number(trip.totalCost || 0).toLocaleString('en-IN')}</td>
+                    <td style={{ color: trip.profit >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)', fontWeight: 700 }}>
+                      Rs {Number(trip.profit || 0).toLocaleString('en-IN')}
+                    </td>
+                    <td>{Number(trip.marginPct || 0).toFixed(1)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div className="chart-container">
-          <h3 className="chart-title">Operational Costs</h3>
-          <div className="chart-wrapper">{opCosts.length ? <Bar data={opChartData} options={stackedOptions} /> : <p style={{ textAlign: 'center', color: 'var(--text-muted)', paddingTop: 80 }}>No data</p>}</div>
-        </div>
-        <div className="chart-container">
-          <h3 className="chart-title">Monthly Trips</h3>
-          <div className="chart-wrapper">{monthlyTrips.length ? <Bar data={monthlyChartData} options={barOptions} /> : <p style={{ textAlign: 'center', color: 'var(--text-muted)', paddingTop: 80 }}>No data</p>}</div>
-        </div>
-        <div className="chart-container">
-          <h3 className="chart-title">Vehicle ROI (%)</h3>
-          <div className="chart-wrapper">{vROI.length ? <Bar data={roiChartData} options={barOptions} /> : <p style={{ textAlign: 'center', color: 'var(--text-muted)', paddingTop: 80 }}>No data</p>}</div>
+
+        <div className="info-panel">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">Regional Operations</h3>
+              <p className="filter-panel-text">Compare vehicle depth, trip volume, revenue, and utilization by region.</p>
+            </div>
+          </div>
+          <div className="action-list">
+            {regions.map((region) => (
+              <div className="action-card" key={region.region}>
+                <div className="action-card-head">
+                  <div className="action-card-title"><Truck size={16} /><span>{region.region || 'Unassigned'}</span></div>
+                  <span className="badge badge-info">{Number(region.utilization || 0).toFixed(1)}%</span>
+                </div>
+                <p className="action-card-text">{region.vehicleCount} vehicles • {region.tripCount} trips</p>
+                <div className="action-card-items">
+                  <span className="action-card-item">Revenue Rs {Number(region.revenue || 0).toLocaleString('en-IN')}</span>
+                  <span className="action-card-item">Maintenance Rs {Number(region.maintenanceCost || 0).toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* Fuel Efficiency Table */}
       <div className="table-container" style={{ marginTop: 24 }}>
-        <div className="table-toolbar"><h3 className="card-title">Fuel Efficiency Details</h3></div>
+        <div className="table-toolbar"><h3 className="card-title">Monthly Trip Volume</h3></div>
         <div className="table-responsive">
           <table className="data-table">
-            <thead><tr><th>Vehicle</th><th>Total Distance (km)</th><th>Total Fuel (L)</th><th>Efficiency (km/L)</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th>Trips</th>
+                <th>Revenue</th>
+              </tr>
+            </thead>
             <tbody>
-              {fuelEff.map((v, i) => (
-                <tr key={i}>
-                  <td style={{ fontWeight: 500 }}>{v.vehicle || v.name_model}</td>
-                  <td>{(v.totalDistance || 0).toFixed(0)}</td>
-                  <td>{(v.totalFuel || 0).toFixed(1)}</td>
-                  <td><span style={{ color: 'var(--accent-success)', fontWeight: 600 }}>{(v.efficiency || 0).toFixed(2)} km/L</span></td>
+              {monthlyTrips.map((month) => (
+                <tr key={month.month}>
+                  <td style={{ fontWeight: 600 }}>{month.month}</td>
+                  <td>{month.count}</td>
+                  <td>Rs {Number(month.revenue || 0).toLocaleString('en-IN')}</td>
                 </tr>
               ))}
-              {fuelEff.length === 0 && <tr><td colSpan={4} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No fuel data available</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Vehicle ROI Table */}
-      <div className="table-container" style={{ marginTop: 20 }}>
-        <div className="table-toolbar"><h3 className="card-title">Vehicle ROI Analysis</h3></div>
-        <div className="table-responsive">
-          <table className="data-table">
-            <thead><tr><th>Vehicle</th><th>Revenue (₹)</th><th>Fuel Cost (₹)</th><th>Maintenance (₹)</th><th>Acquisition (₹)</th><th>ROI (%)</th></tr></thead>
-            <tbody>
-              {vROI.map((v, i) => (
-                <tr key={i}>
-                  <td style={{ fontWeight: 500 }}>{v.vehicle || v.name_model}</td>
-                  <td>₹{(v.revenue || 0).toLocaleString('en-IN')}</td>
-                  <td>₹{(v.fuelCost || 0).toLocaleString('en-IN')}</td>
-                  <td>₹{(v.maintCost || 0).toLocaleString('en-IN')}</td>
-                  <td>₹{(v.acquisitionCost || 0).toLocaleString('en-IN')}</td>
-                  <td><span style={{ color: (v.roi || 0) >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)', fontWeight: 700 }}>{(v.roi || 0).toFixed(2)}%</span></td>
-                </tr>
-              ))}
-              {vROI.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No ROI data</td></tr>}
-            </tbody>
-          </table>
-        </div>
+function SummaryCard({ icon: Icon, title, value, color }) {
+  return (
+    <div className="kpi-card">
+      <div className={`kpi-icon ${color}`}><Icon size={22} /></div>
+      <div className="kpi-content">
+        <div className="kpi-value">{value}</div>
+        <div className="kpi-label">{title}</div>
+      </div>
+    </div>
+  );
+}
+
+function ReportChart({ title, data, options, hasData }) {
+  return (
+    <div className="chart-container">
+      <h3 className="chart-title">{title}</h3>
+      <div className="chart-wrapper">
+        {hasData ? <Bar data={data} options={options} /> : <p style={{ textAlign: 'center', color: 'var(--text-muted)', paddingTop: 90 }}>No data</p>}
       </div>
     </div>
   );
