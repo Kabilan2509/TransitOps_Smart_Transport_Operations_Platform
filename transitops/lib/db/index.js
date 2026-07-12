@@ -182,6 +182,34 @@ function initializeSchema(db, isBetter) {
     )
   `);
 
+  runQuery(`
+    CREATE TABLE IF NOT EXISTS vehicle_documents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      vehicle_id INTEGER NOT NULL,
+      document_name TEXT NOT NULL,
+      document_type TEXT NOT NULL,
+      expiry_date DATE DEFAULT NULL,
+      reference_url TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
+    )
+  `);
+
+  runQuery(`
+    CREATE TABLE IF NOT EXISTS license_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      driver_id INTEGER NOT NULL,
+      reminder_type TEXT NOT NULL DEFAULT 'license_expiry',
+      recipient_email TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Sent' CHECK(status IN ('Sent', 'Queued', 'Failed')),
+      sent_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (driver_id) REFERENCES drivers(id)
+    )
+  `);
+
   // Migrate users schema for status / updated_at
   migrateUsers(db, isBetter);
 

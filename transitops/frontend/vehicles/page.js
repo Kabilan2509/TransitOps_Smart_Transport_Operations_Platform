@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import AppShell from '@/frontend/components/AppShell';
 import { useAuth, useApi } from '@/frontend/contexts/AuthContext';
-import { Truck, Plus, Pencil, Trash2, Search, X, CheckCircle, AlertCircle } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, Search, X, CheckCircle, AlertCircle, FileText, ExternalLink } from 'lucide-react';
 
 const TYPES = ['Truck', 'Van', 'SUV', 'Bus', 'Pickup', 'Sedan'];
 const STATUSES = ['Available', 'On Trip', 'In Shop', 'Retired'];
@@ -40,6 +40,10 @@ function VehiclesContent() {
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [form, setForm] = useState({ registration_number: '', name_model: '', type: 'Truck', max_load_capacity: '', odometer: '0', acquisition_cost: '', status: 'Available', region: '' });
+  const [documentVehicle, setDocumentVehicle] = useState(null);
+  const [documents, setDocuments] = useState([]);
+  const [documentLoading, setDocumentLoading] = useState(false);
+  const [documentForm, setDocumentForm] = useState({ document_name: '', document_type: 'Insurance', expiry_date: '', reference_url: '', notes: '' });
 
   const showToast = (type, message) => { setToast({ type, message }); setTimeout(() => setToast(null), 3000); };
 
@@ -94,6 +98,52 @@ function VehiclesContent() {
       const res = await apiFetch(`/api/vehicles/${deleteId}`, { method: 'DELETE' });
       if (res.ok) { showToast('success', 'Vehicle deleted'); setDeleteId(null); fetchVehicles(); }
       else { const err = await res.json(); showToast('error', err.error || 'Delete failed'); }
+    } catch (e) { showToast('error', e.message); }
+  };
+
+  const openDocuments = async (vehicle) => {
+    setDocumentVehicle(vehicle);
+    setDocumentLoading(true);
+    setDocumentForm({ document_name: '', document_type: 'Insurance', expiry_date: '', reference_url: '', notes: '' });
+    try {
+      const res = await apiFetch(`/api/vehicles/${vehicle.id}/documents`);
+      const data = await res.json();
+      setDocuments(data.documents || []);
+    } catch (e) {
+      console.error(e);
+      showToast('error', 'Failed to load vehicle documents');
+    }
+    setDocumentLoading(false);
+  };
+
+  const handleSaveDocument = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch(`/api/vehicles/${documentVehicle.id}/documents`, {
+        method: 'POST',
+        body: JSON.stringify(documentForm),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDocuments((current) => [data.document, ...current]);
+        setDocumentForm({ document_name: '', document_type: 'Insurance', expiry_date: '', reference_url: '', notes: '' });
+        showToast('success', 'Document added');
+      } else {
+        showToast('error', data.error || 'Document add failed');
+      }
+    } catch (e) { showToast('error', e.message); }
+  };
+
+  const handleDeleteDocument = async (docId) => {
+    try {
+      const res = await apiFetch(`/api/vehicles/${documentVehicle.id}/documents/${docId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok) {
+        setDocuments((current) => current.filter((doc) => doc.id !== docId));
+        showToast('success', 'Document removed');
+      } else {
+        showToast('error', data.error || 'Delete failed');
+      }
     } catch (e) { showToast('error', e.message); }
   };
 
@@ -157,6 +207,7 @@ function VehiclesContent() {
                     {user?.role === 'fleet_manager' && (
                       <td>
                         <div className="table-actions">
+                          <button className="btn btn-ghost btn-icon" onClick={() => openDocuments(v)}><FileText size={15} /></button>
                           <button className="btn btn-ghost btn-icon" onClick={() => openEdit(v)}><Pencil size={15} /></button>
                           <button className="btn btn-ghost btn-icon" style={{ color: 'var(--accent-danger)' }} onClick={() => setDeleteId(v.id)}><Trash2 size={15} /></button>
                         </div>
@@ -248,6 +299,88 @@ function VehiclesContent() {
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setDeleteId(null)}>Cancel</button>
               <button className="btn btn-danger" onClick={handleDelete}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {documentVehicle && (
+        <div className="modal-overlay" onClick={() => setDocumentVehicle(null)}>
+          <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Vehicle Documents: {documentVehicle.registration_number}</h3>
+              <button className="modal-close" onClick={() => setDocumentVehicle(null)}><X size={20} /></button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={handleSaveDocument}>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label">Document Name *</label>
+                    <input className="form-input" required value={documentForm.document_name} onChange={e => setDocumentForm({ ...documentForm, document_name: e.target.value })} placeholder="Insurance Certificate" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Document Type *</label>
+                    <select className="form-select" value={documentForm.document_type} onChange={e => setDocumentForm({ ...documentForm, document_type: e.target.value })}>
+                      {['Insurance', 'Fitness', 'Permit', 'Registration', 'PUC', 'Service', 'Other'].map((type) => <option key={type} value={type}>{type}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label">Expiry Date</label>
+                    <input className="form-input" type="date" value={documentForm.expiry_date} onChange={e => setDocumentForm({ ...documentForm, expiry_date: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Reference URL</label>
+                    <input className="form-input" value={documentForm.reference_url} onChange={e => setDocumentForm({ ...documentForm, reference_url: e.target.value })} placeholder="https://..." />
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Notes</label>
+                  <textarea className="form-textarea" rows={3} value={documentForm.notes} onChange={e => setDocumentForm({ ...documentForm, notes: e.target.value })} placeholder="Audit or compliance notes" />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 20 }}>
+                  <button type="submit" className="btn btn-primary"><Plus size={16} /> Add Document</button>
+                </div>
+              </form>
+
+              {documentLoading ? <div className="loading-spinner"><div className="spinner"></div></div> : (
+                <div className="action-list">
+                  {documents.map((doc) => (
+                    <div className="action-card" key={doc.id}>
+                      <div className="action-card-head">
+                        <div className="action-card-title">
+                          <FileText size={16} />
+                          <span>{doc.document_name}</span>
+                        </div>
+                        <span className="badge badge-purple">{doc.document_type}</span>
+                      </div>
+                      <p className="action-card-text">
+                        {doc.expiry_date ? `Expires on ${doc.expiry_date}` : 'No expiry date set'}
+                      </p>
+                      <div className="action-card-items">
+                        {doc.reference_url && (
+                          <a className="action-card-item" href={doc.reference_url} target="_blank" rel="noreferrer">
+                            <ExternalLink size={12} /> Reference
+                          </a>
+                        )}
+                        {doc.notes && <span className="action-card-item">{doc.notes}</span>}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+                        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--accent-danger)' }} onClick={() => handleDeleteDocument(doc.id)}>
+                          <Trash2 size={14} /> Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {documents.length === 0 && (
+                    <div className="rule-item">
+                      <FileText size={16} />
+                      <span>No vehicle documents added yet.</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

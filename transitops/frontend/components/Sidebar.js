@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/frontend/contexts/AuthContext';
-import { LayoutDashboard, Truck, Users, Map, Wrench, Fuel, BarChart3, LogOut } from 'lucide-react';
+import { LayoutDashboard, Truck, Users, Map, Wrench, Fuel, BarChart3, Settings, LogOut } from 'lucide-react';
 
 const ROLE_LABELS = {
   fleet_manager: 'Fleet Manager',
@@ -38,6 +38,12 @@ const NAV_SECTIONS = [
     title: 'Analytics',
     items: [
       { href: '/reports', label: 'Reports', icon: BarChart3, roles: ['fleet_manager', 'financial_analyst'] },
+    ],
+  },
+  {
+    title: 'Workspace',
+    items: [
+      { href: '/settings', label: 'Settings', icon: Settings, roles: ['fleet_manager', 'driver', 'safety_officer', 'financial_analyst'] },
     ],
   },
 ];

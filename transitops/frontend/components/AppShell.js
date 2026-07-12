@@ -14,6 +14,7 @@ const PAGE_TITLES = {
   '/maintenance': 'Maintenance Logs',
   '/fuel-expenses': 'Fuel & Expenses',
   '/reports': 'Reports & Analytics',
+  '/settings': 'Settings',
 };
 
 function AppContent({ children }) {

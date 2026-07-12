@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import AppShell from '@/frontend/components/AppShell';
 import { useAuth, useApi } from '@/frontend/contexts/AuthContext';
-import { Users, Plus, Pencil, Trash2, Search, X, CheckCircle, AlertCircle, ShieldAlert } from 'lucide-react';
+import { Users, Plus, Pencil, Trash2, Search, X, CheckCircle, AlertCircle, ShieldAlert, MailWarning } from 'lucide-react';
 
 const STATUSES = ['Available', 'On Trip', 'Off Duty', 'Suspended'];
 const CATEGORIES = ['A', 'B', 'C', 'D', 'E', 'CE', 'DE'];
@@ -61,6 +61,9 @@ function DriversContent() {
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [form, setForm] = useState({ name: '', license_number: '', license_category: 'C', license_expiry: '', contact_number: '', safety_score: '100', status: 'Available' });
+  const [expiringDrivers, setExpiringDrivers] = useState([]);
+  const [reminderLog, setReminderLog] = useState([]);
+  const [sendingReminders, setSendingReminders] = useState(false);
 
   const showToast = (type, message) => { setToast({ type, message }); setTimeout(() => setToast(null), 3000); };
 
@@ -78,6 +81,17 @@ function DriversContent() {
   }, [apiFetch, search, filterStatus, filterCategory]);
 
   useEffect(() => { fetchDrivers(); }, [fetchDrivers]);
+
+  const fetchReminderData = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/license-reminders');
+      const data = await res.json();
+      setExpiringDrivers(data.expiringDrivers || []);
+      setReminderLog(data.reminders || []);
+    } catch (e) { console.error(e); }
+  }, [apiFetch]);
+
+  useEffect(() => { fetchReminderData(); }, [fetchReminderData]);
 
   const openAdd = () => {
     setEditing(null);
@@ -117,6 +131,23 @@ function DriversContent() {
     } catch (e) { showToast('error', e.message); }
   };
 
+  const handleSendReminders = async () => {
+    setSendingReminders(true);
+    try {
+      const res = await apiFetch('/api/license-reminders', { method: 'POST', body: JSON.stringify({}) });
+      const data = await res.json();
+      if (res.ok) {
+        showToast('success', data.message || 'Reminders sent');
+        fetchReminderData();
+      } else {
+        showToast('error', data.error || 'Reminder send failed');
+      }
+    } catch (e) {
+      showToast('error', e.message);
+    }
+    setSendingReminders(false);
+  };
+
   const isManager = user?.role === 'fleet_manager' || user?.role === 'safety_officer';
 
   return (
@@ -128,7 +159,80 @@ function DriversContent() {
           <h1 className="page-title">Driver Management</h1>
           <p className="page-subtitle">Track driver profiles and compliance</p>
         </div>
-        {isManager && <button className="btn btn-primary" onClick={openAdd}><Plus size={18} /> Add Driver</button>}
+        <div className="page-actions">
+          {(user?.role === 'fleet_manager' || user?.role === 'safety_officer') && (
+            <button className="btn btn-secondary" onClick={handleSendReminders} disabled={sendingReminders || expiringDrivers.length === 0}>
+              <MailWarning size={18} /> {sendingReminders ? 'Sending...' : 'Send Reminders'}
+            </button>
+          )}
+          {isManager && <button className="btn btn-primary" onClick={openAdd}><Plus size={18} /> Add Driver</button>}
+        </div>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: 20 }}>
+        <div className="info-panel">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">Expiring License Watchlist</h3>
+              <p className="filter-panel-text">Drivers needing renewal follow-up within 30 days.</p>
+            </div>
+          </div>
+          <div className="action-list">
+            {expiringDrivers.map((driver) => (
+              <div className="action-card" key={driver.id}>
+                <div className="action-card-head">
+                  <div className="action-card-title">
+                    <ShieldAlert size={16} />
+                    <span>{driver.name}</span>
+                  </div>
+                  <span className={`badge ${driver.days_until_expiry < 0 ? 'badge-danger' : 'badge-warning'}`}>
+                    {driver.days_until_expiry < 0 ? 'Expired' : `${driver.days_until_expiry}d left`}
+                  </span>
+                </div>
+                <p className="action-card-text">License #{driver.license_number} expires on {driver.license_expiry}</p>
+              </div>
+            ))}
+            {expiringDrivers.length === 0 && (
+              <div className="rule-item">
+                <CheckCircle size={16} />
+                <span>No license expiries in the next 30 days.</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="info-panel">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">Reminder Activity</h3>
+              <p className="filter-panel-text">Latest email reminders generated for compliance follow-up.</p>
+            </div>
+          </div>
+          <div className="action-list">
+            {reminderLog.slice(0, 5).map((reminder) => (
+              <div className="action-card" key={reminder.id}>
+                <div className="action-card-head">
+                  <div className="action-card-title">
+                    <MailWarning size={16} />
+                    <span>{reminder.driver_name}</span>
+                  </div>
+                  <span className="badge badge-info">{reminder.status}</span>
+                </div>
+                <p className="action-card-text">{reminder.subject}</p>
+                <div className="action-card-items">
+                  <span className="action-card-item">{reminder.recipient_email}</span>
+                  <span className="action-card-item">{new Date(reminder.sent_at).toLocaleString()}</span>
+                </div>
+              </div>
+            ))}
+            {reminderLog.length === 0 && (
+              <div className="rule-item">
+                <MailWarning size={16} />
+                <span>No reminders have been sent yet.</span>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="table-container">

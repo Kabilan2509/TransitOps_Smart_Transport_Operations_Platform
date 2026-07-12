@@ -10,7 +10,11 @@ let dbInstance = null;
 let SQL = null;
 
 async function getDb() {
-  if (dbInstance) return dbInstance;
+  if (dbInstance) {
+    initializeDatabase(dbInstance);
+    saveDb(dbInstance);
+    return dbInstance;
+  }
 
   if (!SQL) {
     SQL = await initSqlJs();
@@ -154,6 +158,34 @@ function initializeDatabase(db) {
     )
   `);
 
+  db.run(`
+    CREATE TABLE IF NOT EXISTS vehicle_documents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      vehicle_id INTEGER NOT NULL,
+      document_name TEXT NOT NULL,
+      document_type TEXT NOT NULL,
+      expiry_date DATE DEFAULT NULL,
+      reference_url TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS license_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      driver_id INTEGER NOT NULL,
+      reminder_type TEXT NOT NULL DEFAULT 'license_expiry',
+      recipient_email TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Sent' CHECK(status IN ('Sent', 'Queued', 'Failed')),
+      sent_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (driver_id) REFERENCES drivers(id)
+    )
+  `);
+
   // Check if seed needed
   const result = db.exec('SELECT COUNT(*) as count FROM users');
   const count = result.length > 0 ? result[0].values[0][0] : 0;
@@ -291,6 +323,13 @@ function ensureDemoData(db) {
   ensureExpense(db, [10, 7, 'Toll', 'NH44 toll corridor', 740, '2026-07-02']);
   ensureExpense(db, [11, 8, 'Fuel', 'Emergency top-up for active route', 3850, '2026-07-11']);
   ensureExpense(db, [10, null, 'Maintenance', 'Preventive service consumables', 4200, '2026-07-09']);
+
+  ensureVehicleDocument(db, [1, 'Insurance Certificate', 'Insurance', '2026-12-31', 'https://example.com/docs/insurance-tata-ace', 'Annual insurance policy for fleet audit']);
+  ensureVehicleDocument(db, [4, 'Fitness Certificate', 'Fitness', '2026-09-15', 'https://example.com/docs/fitness-eicher', 'Required before interstate dispatch']);
+  ensureVehicleDocument(db, [5, 'Emission Test', 'PUC', '2026-08-01', 'https://example.com/docs/puc-force-traveller', 'Emission certificate currently under review']);
+
+  ensureLicenseReminder(db, [5, 'license_expiry', 'safety@transitops.com', 'Urgent: Driver license expired', 'Deepak Joshi license expired on 2025-01-15. Please review compliance and suspension status.', 'Sent']);
+  ensureLicenseReminder(db, [4, 'license_expiry', 'fleet@transitops.com', 'Upcoming license expiry reminder', 'Ravi Shankar license is approaching expiry. Renew before the next planning cycle.', 'Sent']);
 }
 
 function ensureVehicle(db, values) {
@@ -332,6 +371,20 @@ function ensureExpense(db, values) {
   const existing = queryOne(db, 'SELECT id FROM expenses WHERE vehicle_id = ? AND type = ? AND amount = ? AND date = ?', [values[0], values[2], values[4], values[5]]);
   if (!existing) {
     db.run("INSERT INTO expenses (vehicle_id, trip_id, type, description, amount, date) VALUES (?, ?, ?, ?, ?, ?)", values);
+  }
+}
+
+function ensureVehicleDocument(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM vehicle_documents WHERE vehicle_id = ? AND document_name = ?', [values[0], values[1]]);
+  if (!existing) {
+    db.run('INSERT INTO vehicle_documents (vehicle_id, document_name, document_type, expiry_date, reference_url, notes) VALUES (?, ?, ?, ?, ?, ?)', values);
+  }
+}
+
+function ensureLicenseReminder(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM license_reminders WHERE driver_id = ? AND subject = ?', [values[0], values[3]]);
+  if (!existing) {
+    db.run('INSERT INTO license_reminders (driver_id, reminder_type, recipient_email, subject, message, status) VALUES (?, ?, ?, ?, ?, ?)', values);
   }
 }
 
