@@ -7,7 +7,7 @@ import DashboardFilters from './components/DashboardFilters';
 import KPIGrid from './components/KPIGrid';
 import DashboardCharts from './components/DashboardCharts';
 import RecentTripsTable from './components/RecentTripsTable';
-import { ArrowRight, BarChart3, Fuel, ShieldCheck, Truck, Users, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BarChart3, Fuel, ShieldCheck, Truck, Users, Wrench } from 'lucide-react';
 
 const MODULES = [
   {
@@ -61,6 +61,12 @@ const BUSINESS_RULES = [
   'Cargo weight must stay within the selected vehicle maximum load capacity.',
   'Dispatching or completing a trip automatically updates both vehicle and driver availability.',
 ];
+
+const ALERT_STYLES = {
+  info: 'badge-info',
+  warning: 'badge-warning',
+  danger: 'badge-danger',
+};
 
 export default function DashboardPage() {
   return <AppShell><DashboardContent /></AppShell>;
@@ -123,6 +129,56 @@ function DashboardContent() {
       />
 
       <KPIGrid data={data} />
+
+      <section className="dashboard-section-grid">
+        <div className="info-panel">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">Action Required</h3>
+              <p className="filter-panel-text">Operational exceptions that need attention before the next dispatch cycle.</p>
+            </div>
+          </div>
+          <div className="action-list">
+            {(data.actionItems || []).map((item) => (
+              <div className="action-card" key={item.title}>
+                <div className="action-card-head">
+                  <div className="action-card-title">
+                    <AlertTriangle size={16} />
+                    <span>{item.title}</span>
+                  </div>
+                  <span className={`badge ${ALERT_STYLES[item.severity] || 'badge-default'}`}>{item.severity}</span>
+                </div>
+                <p className="action-card-text">{item.description}</p>
+                <div className="action-card-items">
+                  {(item.items || []).slice(0, 3).map((detail) => (
+                    <span key={detail} className="action-card-item">{detail}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {(!data.actionItems || data.actionItems.length === 0) && (
+              <div className="rule-item">
+                <ShieldCheck size={16} />
+                <span>No urgent dispatch, compliance, or maintenance blockers detected.</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="info-panel">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">Top Insight</h3>
+              <p className="filter-panel-text">A quick business story that makes the dashboard feel decision-ready.</p>
+            </div>
+          </div>
+          <div className="insight-card">
+            <div className="dashboard-eyebrow">Operational insight</div>
+            <h4>{data.operationalInsight?.title || 'No insight available yet'}</h4>
+            <p>{data.operationalInsight?.description || 'Add more fuel, trip, and maintenance data to unlock stronger cost and utilization signals.'}</p>
+          </div>
+        </div>
+      </section>
 
       <section className="dashboard-section-grid">
         <div className="info-panel">

@@ -21,12 +21,26 @@ function AppContent({ children }) {
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState('light');
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem('transitops-theme') || 'light';
+    setTheme(savedTheme);
+    document.documentElement.dataset.theme = savedTheme;
+  }, []);
 
   useEffect(() => {
     if (!loading && !user) {
       router.replace('/login');
     }
   }, [user, loading, router]);
+
+  const toggleTheme = () => {
+    const nextTheme = theme === 'light' ? 'dark' : 'light';
+    setTheme(nextTheme);
+    document.documentElement.dataset.theme = nextTheme;
+    window.localStorage.setItem('transitops-theme', nextTheme);
+  };
 
   if (loading) {
     return (
@@ -46,6 +60,8 @@ function AppContent({ children }) {
       <Header
         onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
         pageTitle={pageTitle}
+        theme={theme}
+        onThemeToggle={toggleTheme}
       />
       <main className="main-content animate-fade-in">
         {children}

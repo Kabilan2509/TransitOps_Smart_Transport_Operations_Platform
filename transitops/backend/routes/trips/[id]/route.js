@@ -46,12 +46,17 @@ export async function PUT(request, { params }) {
       if (existing.status === 'Draft' && body.status === 'Dispatched') {
         // Re-validate vehicle and driver availability
         const vehicle = queryOne(db, 'SELECT * FROM vehicles WHERE id = ?', [existing.vehicle_id]);
-        if (!vehicle || vehicle.status !== 'Available') {
-          return NextResponse.json({ error: 'Vehicle is no longer available' }, { status: 400 });
-        }
         const driver = queryOne(db, 'SELECT * FROM drivers WHERE id = ?', [existing.driver_id]);
-        if (!driver || driver.status !== 'Available') {
-          return NextResponse.json({ error: 'Driver is no longer available' }, { status: 400 });
+        if (!vehicle || !driver) {
+          return NextResponse.json({ error: 'Trip assignment is incomplete' }, { status: 400 });
+        }
+
+        const validation = validateTripAssignment({ vehicle, driver, cargo_weight: existing.cargo_weight });
+        if (!validation.valid) {
+          return NextResponse.json({
+            error: validation.reasons[0],
+            details: validation.reasons,
+          }, { status: 400 });
         }
 
         runSql(db, "UPDATE vehicles SET status = 'On Trip' WHERE id = ?", [existing.vehicle_id]);
@@ -134,4 +139,36 @@ export async function PUT(request, { params }) {
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+}
+
+function validateTripAssignment({ vehicle, driver, cargo_weight }) {
+  const reasons = [];
+  const today = new Date().toISOString().split('T')[0];
+
+  if (vehicle.status === 'Retired') {
+    reasons.push('Assigned vehicle is retired and cannot be dispatched.');
+  } else if (vehicle.status === 'In Shop') {
+    reasons.push('Assigned vehicle is currently in maintenance.');
+  } else if (vehicle.status !== 'Available') {
+    reasons.push(`Assigned vehicle is currently ${vehicle.status}.`);
+  }
+
+  if (parseFloat(cargo_weight) > parseFloat(vehicle.max_load_capacity)) {
+    reasons.push(`Trip cargo weight of ${cargo_weight} kg exceeds vehicle capacity of ${vehicle.max_load_capacity} kg.`);
+  }
+
+  if (driver.status === 'Suspended') {
+    reasons.push('Assigned driver is suspended and cannot be dispatched.');
+  } else if (driver.status !== 'Available') {
+    reasons.push(`Assigned driver is currently ${driver.status}.`);
+  }
+
+  if (driver.license_expiry < today) {
+    reasons.push(`Assigned driver license expired on ${driver.license_expiry}.`);
+  }
+
+  return {
+    valid: reasons.length === 0,
+    reasons,
+  };
 }

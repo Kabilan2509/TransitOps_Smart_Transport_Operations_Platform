@@ -45,22 +45,18 @@ export async function POST(request) {
       return NextResponse.json({ error: 'All fields are required' }, { status: 400 });
     }
 
-    // Validate vehicle
     const vehicle = queryOne(db, 'SELECT * FROM vehicles WHERE id = ?', [vehicle_id]);
     if (!vehicle) return NextResponse.json({ error: 'Vehicle not found' }, { status: 404 });
-    if (vehicle.status !== 'Available') return NextResponse.json({ error: `Vehicle is not available (${vehicle.status})` }, { status: 400 });
-    if (parseFloat(cargo_weight) > parseFloat(vehicle.max_load_capacity)) {
-      return NextResponse.json({ error: `Cargo weight (${cargo_weight} kg) exceeds vehicle capacity (${vehicle.max_load_capacity} kg)` }, { status: 400 });
-    }
 
-    // Validate driver
     const driver = queryOne(db, 'SELECT * FROM drivers WHERE id = ?', [driver_id]);
     if (!driver) return NextResponse.json({ error: 'Driver not found' }, { status: 404 });
-    if (driver.status === 'Suspended') return NextResponse.json({ error: 'Driver is suspended' }, { status: 400 });
-    if (driver.status !== 'Available') return NextResponse.json({ error: `Driver is not available (${driver.status})` }, { status: 400 });
-    const today = new Date().toISOString().split('T')[0];
-    if (driver.license_expiry < today) {
-      return NextResponse.json({ error: `Driver license expired on ${driver.license_expiry}` }, { status: 400 });
+
+    const validation = validateTripAssignment({ vehicle, driver, cargo_weight });
+    if (!validation.valid) {
+      return NextResponse.json({
+        error: validation.reasons[0],
+        details: validation.reasons,
+      }, { status: 400 });
     }
 
     const tripNumber = generateTripNumber(db);
@@ -75,4 +71,36 @@ export async function POST(request) {
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+}
+
+function validateTripAssignment({ vehicle, driver, cargo_weight }) {
+  const reasons = [];
+  const today = new Date().toISOString().split('T')[0];
+
+  if (vehicle.status === 'Retired') {
+    reasons.push('Selected vehicle is retired and cannot be dispatched.');
+  } else if (vehicle.status === 'In Shop') {
+    reasons.push('Selected vehicle is currently in maintenance and hidden from dispatch.');
+  } else if (vehicle.status !== 'Available') {
+    reasons.push(`Selected vehicle is currently ${vehicle.status}.`);
+  }
+
+  if (parseFloat(cargo_weight) > parseFloat(vehicle.max_load_capacity)) {
+    reasons.push(`Cargo weight of ${cargo_weight} kg exceeds vehicle capacity of ${vehicle.max_load_capacity} kg.`);
+  }
+
+  if (driver.status === 'Suspended') {
+    reasons.push('Selected driver is suspended and cannot be assigned.');
+  } else if (driver.status !== 'Available') {
+    reasons.push(`Selected driver is currently ${driver.status}.`);
+  }
+
+  if (driver.license_expiry < today) {
+    reasons.push(`Selected driver license expired on ${driver.license_expiry}.`);
+  }
+
+  return {
+    valid: reasons.length === 0,
+    reasons,
+  };
 }

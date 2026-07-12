@@ -160,6 +160,8 @@ function initializeDatabase(db) {
   if (count === 0) {
     seedDatabase(db);
   }
+
+  ensureDemoData(db);
 }
 
 function migrateUsersSchema(db) {
@@ -262,6 +264,75 @@ function seedDatabase(db) {
   db.run("INSERT INTO expenses (vehicle_id, trip_id, type, description, amount, date) VALUES (?, ?, ?, ?, ?, ?)", [1, 3, 'Toll', 'Bangalore-Chennai NH', 680, '2026-06-20']);
   db.run("INSERT INTO expenses (vehicle_id, trip_id, type, description, amount, date) VALUES (?, ?, ?, ?, ?, ?)", [4, 4, 'Parking', 'Overnight parking', 200, '2026-07-10']);
   db.run("INSERT INTO expenses (vehicle_id, trip_id, type, description, amount, date) VALUES (?, ?, ?, ?, ?, ?)", [5, null, 'Maintenance', 'Engine service parts', 8000, '2026-07-08']);
+}
+
+function ensureDemoData(db) {
+  ensureVehicle(db, ['TS-11-QR-4567', 'Eicher Pro 2055', 'Truck', 4200, 98400, 1950000, 'Available', 'South']);
+  ensureVehicle(db, ['KL-07-ST-8899', 'Ashok Leyland Bada Dost', 'Van', 1400, 41320, 830000, 'Available', 'South']);
+  ensureVehicle(db, ['HR-26-UV-7788', 'Tata Signa 1918', 'Truck', 9200, 132400, 3100000, 'On Trip', 'North']);
+  ensureVehicle(db, ['TN-22-WX-3321', 'Mahindra Supro Maxitruck', 'Pickup', 950, 26540, 690000, 'In Shop', 'South']);
+
+  ensureDriver(db, ['Lakshmi Narayanan', 'DL-2026-101001', 'C', '2026-07-20', '9000001001', 91.0, 'Available']);
+  ensureDriver(db, ['Harish Menon', 'DL-2026-101002', 'CE', '2027-11-18', '9000001002', 94.5, 'Available']);
+  ensureDriver(db, ['Pooja Desai', 'DL-2026-101003', 'B', '2026-07-05', '9000001003', 84.0, 'Off Duty']);
+  ensureDriver(db, ['Naveen Rao', 'DL-2026-101004', 'DE', '2027-02-14', '9000001004', 72.0, 'On Trip']);
+
+  ensureTrip(db, ['TRP-006', 'Hyderabad', 'Vijayawada', 9, 7, 1800, 275, null, null, 24000, 'Draft', null, null]);
+  ensureTrip(db, ['TRP-007', 'Chennai', 'Madurai', 10, 8, 900, 460, 452, 54.5, 36000, 'Completed', '2026-07-02 05:30:00', '2026-07-02 18:10:00']);
+  ensureTrip(db, ['TRP-008', 'Gurugram', 'Chandigarh', 11, 10, 4600, 290, null, null, 41000, 'Dispatched', '2026-07-11 07:20:00', null]);
+  ensureTrip(db, ['TRP-009', 'Coimbatore', 'Salem', 2, 4, 600, 190, null, null, 15000, 'Cancelled', null, null]);
+
+  ensureMaintenance(db, [10, 'Oil Change', 'Scheduled preventive maintenance before dispatch', 4200, 'Open']);
+  ensureMaintenance(db, [11, 'Suspension Check', 'Alignment and suspension inspection', 6700, 'In Progress']);
+
+  ensureFuelLog(db, [10, 7, 54.5, 5995, '2026-07-02']);
+  ensureFuelLog(db, [11, 8, 35.0, 3850, '2026-07-11']);
+
+  ensureExpense(db, [10, 7, 'Toll', 'NH44 toll corridor', 740, '2026-07-02']);
+  ensureExpense(db, [11, 8, 'Fuel', 'Emergency top-up for active route', 3850, '2026-07-11']);
+  ensureExpense(db, [10, null, 'Maintenance', 'Preventive service consumables', 4200, '2026-07-09']);
+}
+
+function ensureVehicle(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM vehicles WHERE registration_number = ?', [values[0]]);
+  if (!existing) {
+    db.run("INSERT INTO vehicles (registration_number, name_model, type, max_load_capacity, odometer, acquisition_cost, status, region) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values);
+  }
+}
+
+function ensureDriver(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM drivers WHERE license_number = ?', [values[1]]);
+  if (!existing) {
+    db.run("INSERT INTO drivers (name, license_number, license_category, license_expiry, contact_number, safety_score, status) VALUES (?, ?, ?, ?, ?, ?, ?)", values);
+  }
+}
+
+function ensureTrip(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM trips WHERE trip_number = ?', [values[0]]);
+  if (!existing) {
+    db.run("INSERT INTO trips (trip_number, source, destination, vehicle_id, driver_id, cargo_weight, planned_distance, actual_distance, fuel_consumed, revenue, status, dispatched_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values);
+  }
+}
+
+function ensureMaintenance(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM maintenance_logs WHERE vehicle_id = ? AND type = ? AND status = ?', [values[0], values[1], values[4]]);
+  if (!existing) {
+    db.run("INSERT INTO maintenance_logs (vehicle_id, type, description, cost, status) VALUES (?, ?, ?, ?, ?)", values);
+  }
+}
+
+function ensureFuelLog(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM fuel_logs WHERE vehicle_id = ? AND trip_id = ? AND date = ?', [values[0], values[1], values[4]]);
+  if (!existing) {
+    db.run("INSERT INTO fuel_logs (vehicle_id, trip_id, liters, cost, date) VALUES (?, ?, ?, ?, ?)", values);
+  }
+}
+
+function ensureExpense(db, values) {
+  const existing = queryOne(db, 'SELECT id FROM expenses WHERE vehicle_id = ? AND type = ? AND amount = ? AND date = ?', [values[0], values[2], values[4], values[5]]);
+  if (!existing) {
+    db.run("INSERT INTO expenses (vehicle_id, trip_id, type, description, amount, date) VALUES (?, ?, ?, ?, ?, ?)", values);
+  }
 }
 
 function generateTripNumber(db) {

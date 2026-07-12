@@ -1,9 +1,9 @@
 'use client';
 
 import { useAuth } from '@/frontend/contexts/AuthContext';
-import { Menu, Bell, CalendarDays, ShieldCheck } from 'lucide-react';
+import { Menu, Bell, CalendarDays, ShieldCheck, Moon, Sun } from 'lucide-react';
 
-export default function Header({ onMenuToggle, pageTitle }) {
+export default function Header({ onMenuToggle, pageTitle, theme, onThemeToggle }) {
   const { user } = useAuth();
   const today = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -31,6 +31,10 @@ export default function Header({ onMenuToggle, pageTitle }) {
           <ShieldCheck size={14} />
           RBAC secured
         </div>
+        <button className="theme-toggle" onClick={onThemeToggle} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>
+          {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+          <span>{theme === 'light' ? 'Dark' : 'Light'} mode</span>
+        </button>
         <button className="btn btn-ghost btn-icon" style={{ position: 'relative' }}>
           <Bell size={20} />
           <span style={{ position: 'absolute', top: 4, right: 4, width: 8, height: 8, borderRadius: '50%', background: 'var(--accent-danger)' }}></span>
