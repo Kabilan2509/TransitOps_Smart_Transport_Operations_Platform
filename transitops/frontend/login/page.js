@@ -63,7 +63,7 @@ function LoginForm() {
       </div>
       <div className="login-shell">
         <section className="login-showcase">
-          <div className="login-showcase-badge">Hackathon-ready workflow</div>
+          <div className="login-showcase-badge">TransitOps</div>
           <h1 className="login-showcase-title">Run your entire transport operation from one control room.</h1>
           <p className="login-showcase-text">
             Digitize vehicle registration, driver compliance, trip dispatch, maintenance workflow,
